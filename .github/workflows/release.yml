@@ -44,7 +44,7 @@ jobs:
 
       - name: Install Linux packaging tools
         if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools rpm
 
       - name: Create/update GitHub release (tag builds only)
         if: startsWith(github.ref, 'refs/tags/v')
@@ -61,8 +61,11 @@ jobs:
             f { print }
           ' CHANGELOG.md > "$notes_file"
           if [ -s "$notes_file" ]; then
-            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$notes_file" \
-              || gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$notes_file"
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+              gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$notes_file"
+            else
+              gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$notes_file"
+            fi
           else
             gh release create "$GITHUB_REF_NAME" --generate-notes || true
           fi
