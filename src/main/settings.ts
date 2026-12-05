@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import type { AppSettings } from '../shared/types'
 import { parseTimeOfDay } from '../shared/schedule'
 import { randomBytes } from 'node:crypto'
+import { detectLanguage, isLanguage } from '../shared/i18n'
 
 const defaultDownloadsDir = join(homedir(), 'Downloads', 'StreamHarvest')
 
@@ -112,7 +113,11 @@ export async function loadSettings(): Promise<void> {
     settings.subtitles = settings.subtitles === true
     settings.embedSubtitles = settings.embedSubtitles === true
     if (typeof settings.subtitleLangs !== 'string' || !settings.subtitleLangs.trim()) settings.subtitleLangs = DEFAULTS.subtitleLangs
-    settings.language = settings.language === 'de' ? 'de' : 'en'
+    settings.language = isLanguage(settings.language)
+      ? settings.language
+      : settings.onboarded
+        ? 'en'
+        : detectLanguage(app.getLocale())
     settings.globalHotkey = settings.globalHotkey !== false
     if (typeof settings.speedLimit !== 'string') settings.speedLimit = DEFAULTS.speedLimit
     if (typeof settings.proxy !== 'string') settings.proxy = DEFAULTS.proxy
@@ -122,7 +127,8 @@ export async function loadSettings(): Promise<void> {
     normalizeSchedule(settings)
     normalizeWeb(settings)
   } catch {
-    // no settings yet — keep defaults
+    // No saved settings yet: use the OS locale for the first run.
+    settings.language = detectLanguage(app.getLocale())
   }
 }
 
@@ -133,6 +139,7 @@ export function getSettings(): AppSettings {
 /** Merges a patch, validates and persists. Resolves with the new settings. */
 export async function setSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   settings = { ...settings, ...patch }
+  if (!isLanguage(settings.language)) settings.language = 'en'
   settings.concurrentLimit = Math.max(1, Math.min(8, Math.floor(settings.concurrentLimit) || 1))
   if (typeof settings.filenameTemplate === 'string') {
     settings.filenameTemplate = sanitizeFilenameTemplate(settings.filenameTemplate) || DEFAULTS.filenameTemplate

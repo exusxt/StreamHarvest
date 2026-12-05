@@ -1,7 +1,7 @@
 {
   "name": "streamharvest",
   "productName": "StreamHarvest",
-  "version": "0.10.0",
+  "version": "1.0.0",
   "description": "A fast, easy-to-use desktop app for downloading videos from most popular streaming and video-hosting sites, powered by yt-dlp.",
   "author": "StreamHarvest contributors",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "i18n:check": "node scripts/i18n-check.mjs",
     "dist": "npm run build && electron-builder",
     "package": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win",

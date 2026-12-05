@@ -5,6 +5,20 @@ All notable changes to StreamHarvest.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.0.0] - 2026-12-05
+
+### Added
+
+- Final 1.0 localization foundation with 16 supported locales, OS-locale detection, RTL layout, native language names and English fallback
+- Locale-aware dates and byte formatting across the desktop interface
+- Final cross-platform release validation and localization checks
+
+### Changed
+
+- Complete the v1.0 polish pass across the library, web interface, settings and documentation
+
+[Compare v0.10.0...v1.0.0](https://github.com/exusxt/StreamHarvest/compare/v0.10.0...v1.0.0)
+
 ## [v0.10.0] - 2026-10-22
 
 ### Added

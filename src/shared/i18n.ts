@@ -8,6 +8,49 @@ import type { Language } from './types'
 
 export type { Language } from './types'
 
+export const LANGUAGES: ReadonlyArray<{ code: Language; name: string; locale: string }> = [
+  { code: 'en', name: 'English', locale: 'en' },
+  { code: 'de', name: 'Deutsch', locale: 'de' },
+  { code: 'es', name: 'Español', locale: 'es' },
+  { code: 'pt-BR', name: 'Português (Brasil)', locale: 'pt-BR' },
+  { code: 'fr', name: 'Français', locale: 'fr' },
+  { code: 'it', name: 'Italiano', locale: 'it' },
+  { code: 'ru', name: 'Русский', locale: 'ru' },
+  { code: 'zh-CN', name: '简体中文', locale: 'zh-CN' },
+  { code: 'ja', name: '日本語', locale: 'ja' },
+  { code: 'ko', name: '한국어', locale: 'ko' },
+  { code: 'hi', name: 'हिन्दी', locale: 'hi' },
+  { code: 'ar', name: 'العربية', locale: 'ar' },
+  { code: 'id', name: 'Bahasa Indonesia', locale: 'id' },
+  { code: 'tr', name: 'Türkçe', locale: 'tr' },
+  { code: 'pl', name: 'Polski', locale: 'pl' },
+  { code: 'nl', name: 'Nederlands', locale: 'nl' }
+]
+
+export function isLanguage(value: unknown): value is Language {
+  return typeof value === 'string' && LANGUAGES.some(({ code }) => code === value)
+}
+
+export function detectLanguage(osLocale: string): Language {
+  const normalized = osLocale.trim().replace(/_/g, '-').toLowerCase()
+  const exact = LANGUAGES.find(({ locale }) => locale.toLowerCase() === normalized)
+  if (exact) return exact.code
+
+  const base = normalized.split('-')[0]
+  if (base === 'pt') return 'pt-BR'
+  if (base === 'zh') return 'zh-CN'
+  const match = LANGUAGES.find(({ locale }) => locale.split('-')[0].toLowerCase() === base)
+  return match?.code ?? 'en'
+}
+
+export function languageLocale(language: Language): string {
+  return LANGUAGES.find(({ code }) => code === language)?.locale ?? 'en'
+}
+
+export function isRtlLanguage(language: Language): boolean {
+  return language === 'ar'
+}
+
 /** All translatable keys (English strings are the source of truth). */
 export const STRINGS = {
   en: {
@@ -704,14 +747,28 @@ export const STRINGS = {
     'follows.foundMany': '{count} neue Videos auf {title}',
     'follows.notifyQueued': 'Neue Videos eingereiht',
     'follows.notifyFound': 'Neue Videos verfügbar'
-  }
+  },
+  es: {},
+  'pt-BR': {},
+  fr: {},
+  it: {},
+  ru: {},
+  'zh-CN': {},
+  ja: {},
+  ko: {},
+  hi: {},
+  ar: {},
+  id: {},
+  tr: {},
+  pl: {},
+  nl: {}
 } as const
 
 export type TranslationKey = keyof (typeof STRINGS)['en']
 
 /** Translates a key into the given language, substituting {placeholders}. */
 export function translate(lang: Language, key: TranslationKey, vars?: Record<string, string | number>): string {
-  const dict = STRINGS[lang]
+  const dict = (STRINGS as Record<Language, Partial<Record<TranslationKey, string>>>)[lang]
   let text: string = dict?.[key] ?? STRINGS.en[key] ?? key
   if (vars) {
     for (const [name, value] of Object.entries(vars)) {

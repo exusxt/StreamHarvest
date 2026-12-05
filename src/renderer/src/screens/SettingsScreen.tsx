@@ -7,7 +7,8 @@ import { Captions, CalendarClock, CheckCircle2, Clapperboard, Copy, ExternalLink
 import type { AppSettings, AppStatus, BinaryProgress, FfmpegCheckResult, Language, OutputFormat, OutputLayout, WebStatus, YtDlpCheckResult } from '../../../shared/types'
 import { QUALITY_PRESETS } from '../../../shared/types'
 import { hotkeyLabel } from '../../../shared/hotkey'
-import { useT } from '../i18n'
+import { LANGUAGES } from '../../../shared/i18n'
+import { useLocale, useT } from '../i18n'
 import { Badge, Button, Checkbox, Field, Input, Panel, ProgressBar, Select, Spinner } from '../components/ui'
 import { cn, formatBytes, THEMES, THEME_IDS, THEME_NAMES, type ThemeId } from '../lib'
 
@@ -78,6 +79,7 @@ export function SettingsScreen({
   onRemoveFfmpeg: () => void
 }): React.JSX.Element {
   const t = useT()
+  const locale = useLocale()
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [check, setCheck] = useState<YtDlpCheckResult | null>(null)
   const [checking, setChecking] = useState(false)
@@ -168,8 +170,9 @@ export function SettingsScreen({
         </div>
         <Field label={t('settings.language')}>
           <Select value={settings?.language ?? 'en'} onChange={(e) => update({ language: e.target.value as Language })}>
-            <option value="en">English</option>
-            <option value="de">Deutsch</option>
+            {LANGUAGES.map(({ code, name }) => (
+              <option key={code} value={code}>{name}</option>
+            ))}
           </Select>
         </Field>
       </Panel>
@@ -539,7 +542,7 @@ export function SettingsScreen({
               <div className="mt-3">
                 <ProgressBar value={installProgress.received} max={installProgress.total} label={t('settings.downloadingYtdlp')} />
                 <p className="mt-1 text-[11px] text-sc64-muted">
-                  {formatBytes(installProgress.received)} / {formatBytes(installProgress.total)}
+                  {formatBytes(installProgress.received, 1, locale)} / {formatBytes(installProgress.total, 1, locale)}
                 </p>
               </div>
             ) : null}
@@ -613,7 +616,7 @@ export function SettingsScreen({
               <div className="mt-3">
                 <ProgressBar value={ffmpegProgress.received} max={ffmpegProgress.total} label={t('settings.downloadingFfmpeg')} />
                 <p className="mt-1 text-[11px] text-sc64-muted">
-                  {formatBytes(ffmpegProgress.received)} / {formatBytes(ffmpegProgress.total)}
+                  {formatBytes(ffmpegProgress.received, 1, locale)} / {formatBytes(ffmpegProgress.total, 1, locale)}
                 </p>
               </div>
             ) : null}

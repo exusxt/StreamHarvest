@@ -9,14 +9,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link2, Plus, RefreshCw, Rss, Trash2 } from 'lucide-react'
 import type { Follow } from '../../../shared/types'
 import { QUALITY_PRESETS } from '../../../shared/types'
-import { useT } from '../i18n'
+import { useLocale, useT } from '../i18n'
 import { Badge, Button, Field, Input, Panel, Select, Spinner } from '../components/ui'
 
 /** Formats an ISO timestamp for the "last checked" line, or null when never. */
-function formatWhen(iso: string | null): string | null {
+function formatWhen(iso: string | null, locale: string): string | null {
   if (!iso) return null
   try {
-    return new Date(iso).toLocaleString(navigator.language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    return new Date(iso).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   } catch {
     return null
   }
@@ -24,6 +24,7 @@ function formatWhen(iso: string | null): string | null {
 
 export function FollowsScreen(): React.JSX.Element {
   const t = useT()
+  const locale = useLocale()
   const [follows, setFollows] = useState<Follow[]>([])
   const [url, setUrl] = useState('')
   const [adding, setAdding] = useState(false)
@@ -134,7 +135,7 @@ export function FollowsScreen(): React.JSX.Element {
       ) : (
         <div className="flex flex-col gap-3">
           {follows.map((f) => {
-            const when = formatWhen(f.lastCheckedAt)
+            const when = formatWhen(f.lastCheckedAt, locale)
             return (
               <Panel key={f.id} className="flex flex-col gap-3">
                 <div className="flex items-start gap-3">
