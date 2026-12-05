@@ -22,10 +22,6 @@ import { scheduleState } from '../shared/schedule'
 import { downloadYtDlp, latestReleaseTag, ytDlpBinaryPath, ytDlpPath, ytDlpStatus, ytDlpVersion } from './ytdlp'
 import { checkForUpdates, initUpdater, installUpdate } from './updater'
 
-if (process.platform === 'linux' && process.env.APPIMAGE) {
-  app.commandLine.appendSwitch('no-sandbox')
-}
-
 let mainWindow: BrowserWindow | null = null
 let manager: DownloadManager | null = null
 let library: LibraryService | null = null
