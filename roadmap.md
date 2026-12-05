@@ -85,14 +85,14 @@ Optional, opt-in local web UI so the library is reachable from another window or
 - Security: constant-time token checks, no path traversal, file access restricted to the downloads folder
 - Optional extras: PWA manifest + a QR code in Settings to open the UI on a phone
 
-### 0.11.0 — Language overhaul
+### 0.11.0 — Language overhaul (shipped)
 - Add the most-spoken languages beyond English/German (final set by translation coverage): Spanish, Portuguese (Brazil), French, Italian, Russian, Chinese (Simplified), Japanese, Korean, Hindi, Arabic, Indonesian, Turkish, Polish, Dutch
 - RTL layout support (Arabic)
 - Locale-aware dates, numbers, file sizes and relative times
 - OS-locale autodetect on first run + language picker with native names
 - Translation QA: key-coverage check, placeholder validation, English fallback
 
-### 1.0.0 — v1.0
+### 1.0.0 — v1.0 (shipped)
 - Polish pass across library, web UI and localization, docs & wiki updates, final smoke test
 - Desktop and web front-ends stay in sync (same library data, same actions)
 

@@ -18,6 +18,7 @@ import { Badge, Button, Panel, ProgressBar, Select, Spinner } from './components
 import { UpdateToast } from './components/UpdateToast'
 import { Onboarding } from './components/Onboarding'
 import { I18nProvider, useT } from './i18n'
+import { isRtlLanguage, languageLocale } from '../../shared/i18n'
 import { HomeScreen } from './screens/HomeScreen'
 import { LibraryScreen } from './screens/LibraryScreen'
 import { FollowsScreen } from './screens/FollowsScreen'
@@ -491,7 +492,11 @@ export default function App(): React.JSX.Element {
 
   return (
     <I18nProvider value={appSettings?.language ?? 'en'}>
-      <div className="relative flex h-screen flex-col overflow-hidden">
+      <div
+        className="relative flex h-screen flex-col overflow-hidden"
+        dir={isRtlLanguage(appSettings?.language ?? 'en') ? 'rtl' : 'ltr'}
+        lang={languageLocale(appSettings?.language ?? 'en')}
+      >
       {isGalleryTheme(theme) && galleryBg ? (
         <>
           <img src={galleryBg} alt="" className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover" />

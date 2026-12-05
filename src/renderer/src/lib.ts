@@ -59,7 +59,7 @@ export const THEME_NAMES: Record<ThemeId, string> = {
 }
 
 /** Formats a byte count into a human-readable unit string (B..PB). */
-export function formatBytes(bytes: number | null | undefined, decimals = 1): string {
+export function formatBytes(bytes: number | null | undefined, decimals = 1, locale?: string): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes <= 0) return '—'
   const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
   let value = bytes
@@ -68,7 +68,11 @@ export function formatBytes(bytes: number | null | undefined, decimals = 1): str
     value /= 1024
     i++
   }
-  return `${value.toFixed(i === 0 ? 0 : decimals)} ${units[i]}`
+  const formatted = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: i === 0 ? 0 : decimals,
+    maximumFractionDigits: i === 0 ? 0 : decimals
+  }).format(value)
+  return `${formatted} ${units[i]}`
 }
 
 /** Formats a duration (seconds) as h:mm:ss / mm:ss. */

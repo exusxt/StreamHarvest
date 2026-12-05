@@ -30,7 +30,7 @@ import {
 import type { DownloadJob, LibraryItem, LibrarySnapshot, ScheduleState } from '../../../shared/types'
 import { mediaUrlFor } from '../../../shared/media'
 import { extractUrls } from '../../../shared/urls'
-import { useT, type TFunc } from '../i18n'
+import { useLocale, useT, type TFunc } from '../i18n'
 import { Badge, Button, Input, Panel, ProgressBar, Select, Spinner } from '../components/ui'
 import { cn, formatBytes, formatDuration } from '../lib'
 
@@ -112,6 +112,7 @@ export function LibraryScreen({
   schedule: ScheduleState | null
 }): React.JSX.Element {
   const t = useT()
+  const locale = useLocale()
   const [restarting, setRestarting] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [bulkText, setBulkText] = useState('')
@@ -324,7 +325,7 @@ export function LibraryScreen({
           <h3 className="line-clamp-2 text-sm font-semibold text-sc64-text" title={item.title}>{item.title}</h3>
           <p className="truncate text-[11px] text-sc64-muted" title={itemMeta(item)}>{itemMeta(item)}</p>
           <p className="text-[11px] text-sc64-muted">
-            {new Date(item.completedAt ?? item.addedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+            {new Date(item.completedAt ?? item.addedAt).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}
           </p>
           <div className="pt-1">{actions(item)}</div>
         </div>
@@ -349,7 +350,7 @@ export function LibraryScreen({
           <p className="truncate text-sm font-semibold text-sc64-text" title={item.title}>{item.title}</p>
           <p className="truncate text-[11px] text-sc64-muted">{itemMeta(item)}</p>
           <p className="text-[11px] text-sc64-muted">
-            {new Date(item.completedAt ?? item.addedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+            {new Date(item.completedAt ?? item.addedAt).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}
           </p>
         </div>
         <div className="w-full sm:w-auto">{actions(item)}</div>
@@ -366,7 +367,7 @@ export function LibraryScreen({
           </h2>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-sc64-muted">
             <HardDrive className="h-3.5 w-3.5" />
-            {t('library.summary', { count: library?.count ?? 0, size: formatBytes(library?.totalBytes) })}
+            {t('library.summary', { count: library?.count ?? 0, size: formatBytes(library?.totalBytes, 1, locale) })}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -476,7 +477,7 @@ export function LibraryScreen({
                     <div className="mt-3">
                       <ProgressBar value={job.progress} max={100} label={job.speed || '…'} indeterminate={job.progress === 0} />
                       <div className="mt-1 flex items-center justify-between text-[11px] text-sc64-muted">
-                        <span>{formatBytes(job.bytesReceived)} / {formatBytes(job.bytesTotal)}</span>
+                        <span>{formatBytes(job.bytesReceived, 1, locale)} / {formatBytes(job.bytesTotal, 1, locale)}</span>
                         <span>{job.eta ? t('downloads.eta', { eta: job.eta }) : ''}</span>
                       </div>
                     </div>

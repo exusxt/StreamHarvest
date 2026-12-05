@@ -227,8 +227,24 @@ export type OutputFormat = 'original' | 'mp4' | 'mkv' | 'webm'
 /** How downloaded files are organized into subfolders of the downloads dir. */
 export type OutputLayout = 'flat' | 'site' | 'date' | 'playlist'
 
-/** UI language selection (Phase 4: English + German first). */
-export type Language = 'en' | 'de'
+/** Supported UI languages. */
+export type Language =
+  | 'en'
+  | 'de'
+  | 'es'
+  | 'pt-BR'
+  | 'fr'
+  | 'it'
+  | 'ru'
+  | 'zh-CN'
+  | 'ja'
+  | 'ko'
+  | 'hi'
+  | 'ar'
+  | 'id'
+  | 'tr'
+  | 'pl'
+  | 'nl'
 
 /** User-adjustable app settings, persisted to disk. */
 export interface AppSettings {

@@ -4,7 +4,7 @@
  * substitution). The provider value comes from the persisted app settings.
  */
 import { createContext, useContext } from 'react'
-import { translate, type Language, type TranslationKey } from '../../shared/i18n'
+import { languageLocale, translate, type Language, type TranslationKey } from '../../shared/i18n'
 
 export type { TranslationKey }
 
@@ -19,4 +19,9 @@ export type TFunc = (key: TranslationKey, vars?: Record<string, string | number>
 export function useT(): TFunc {
   const lang = useContext(I18nContext)
   return (key, vars) => translate(lang, key, vars)
+}
+
+/** Intl locale for the active UI language. */
+export function useLocale(): string {
+  return languageLocale(useContext(I18nContext))
 }

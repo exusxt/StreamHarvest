@@ -15,7 +15,7 @@ StreamHarvest is a fast, easy-to-use desktop app for downloading videos from mos
 - 🎬 Subtitles (download + embed), metadata & thumbnail embedding, auto-remux
 - 🗂️ Auto-organized output folders (flat / by site / by date / by playlist)
 - 🎨 14 themes, including the photo-background Gallery Glass family
-- 🌍 Multi-language UI — English and German (more planned)
+- 🌍 Multi-language UI — 16 locales with OS-locale detection, English fallback and Arabic RTL support
 - ⌨️ Global hotkey (Ctrl+Shift+D / ⌘⇧D) to summon the app from anywhere
 - 🗑️ System tray mode, desktop notifications, first-run onboarding tutorial
 - 🛠️ Advanced mode: raw yt-dlp argument passthrough, download speed limit, proxy
@@ -37,7 +37,7 @@ Download the latest release for your platform from the [Releases](https://github
 
 - **Windows**: `StreamHarvest-Setup-<version>.exe` (installer) or `StreamHarvest-<version>-x64.exe` / `-arm64.exe` (portable, no install)
 - **macOS**: `StreamHarvest-<version>.dmg` or `.zip` (x64 and arm64)
-- **Linux**: `StreamHarvest-<version>.AppImage` plus `.deb`, `.rpm` and `.pacman` packages
+- **Linux**: `StreamHarvest-<version>.AppImage` plus `.deb` and `.pacman` packages
 
 ### Build from source
 
