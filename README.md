@@ -37,7 +37,7 @@ Download the latest release for your platform from the [Releases](https://github
 
 - **Windows**: `StreamHarvest-Setup-<version>.exe` (installer) or `StreamHarvest-<version>-x64.exe` / `-arm64.exe` (portable, no install)
 - **macOS**: `StreamHarvest-<version>.dmg` or `.zip` (x64 and arm64)
-- **Linux**: `StreamHarvest-<version>.AppImage` plus `.deb`, `.rpm` and `.pacman` packages
+- **Linux**: `StreamHarvest-<version>.AppImage` plus `.deb` and `.pacman` packages
 
 ### Build from source
 
