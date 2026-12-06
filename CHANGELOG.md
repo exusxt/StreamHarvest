@@ -5,6 +5,31 @@ All notable changes to StreamHarvest.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [v1.1.0] - 2026-12-06
+
+### Added
+
+- Playlist-aware library player: pick any downloaded track, step to the previous/next one and auto-advance when a video ends
+- Track lists in the embedded web player, including per-track Save links
+- Playlist track metadata in the web library feed and a new `library:tracks` API
+
+### Fixed
+
+- Playlist downloads only ever played their first file in the library player on desktop and web
+- Media indexes shifted after a playlist file was deleted, and out-of-range indexes fell back to the first video instead of failing cleanly
+- Deleting a playlist entry silently did nothing when one of its files was outside the downloads folder
+- Re-downloading a subset of a playlist replaced the entry's recorded files with that subset
+- Pausing, cancelling or schedule-pausing a download released its concurrency slot twice and could exceed the configured limit
+- The download manager could report itself idle while yt-dlp was still running
+- Queued downloads were lost on quit, interrupted downloads came back stuck at "downloading", and restored jobs lost their format and playlist options
+- Bulk import, drag-and-drop import and the web add form downloaded a whole playlist from a watch URL that merely contained a `list=` parameter
+- The web server kept the old interface binding after switching between localhost and LAN mode
+- Hotkey and `streamharvest://` links were ignored when the Home screen was already open; clipboard text is now reduced to its first URL
+- "Select all" on playlists longer than the 500-entry preview downloaded the entire playlist instead of the selected range
+- Fallback file resolution could store a subtitle, `.info.json` or thumbnail as an entry's media file
+- Follow checks marked videos as seen before they were queued, so a failed queue attempt dropped them permanently
+
+[Compare v1.0.2...v1.1.0](https://github.com/exusxt/StreamHarvest/compare/v1.0.2...v1.1.0)
 ## [v1.0.2] - 2026-12-05
 
 ### Fixed
