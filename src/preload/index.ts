@@ -3,7 +3,7 @@
 // method is a thin ipcRenderer.invoke/send wrapper over the main-process IPC.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AppSettings, AppStatus, BinaryProgress, DownloadJob, FfmpegCheckResult, FfmpegOpResult, FfmpegStatus, Follow, FollowResult, LibrarySnapshot, UpdateState, VideoMetadata, WebStatus, YtDlpCheckResult, YtDlpOpResult, YtDlpStatus } from '../shared/types'
+import type { AppSettings, AppStatus, BinaryProgress, DownloadJob, FfmpegCheckResult, FfmpegOpResult, FfmpegStatus, Follow, FollowResult, LibrarySnapshot, LibraryTrack, UpdateState, VideoMetadata, WebStatus, YtDlpCheckResult, YtDlpOpResult, YtDlpStatus } from '../shared/types'
 
 const api = {
   // App / engine status.
@@ -28,6 +28,7 @@ const api = {
 
   // Media library (0.9.0).
   getLibrary: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:get'),
+  getLibraryTracks: (id: string): Promise<LibraryTrack[]> => ipcRenderer.invoke('library:tracks', id),
   removeLibraryItems: (ids: string[]): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:remove', ids),
   removeMissingLibraryItems: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:removeMissing'),
   deleteLibraryFile: (id: string): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:deleteFile', id),

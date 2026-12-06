@@ -7,12 +7,25 @@
 
 import { existsSync, rmSync, statSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { extname, join, resolve, sep } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import { app } from 'electron'
-import type { AppSettings, DownloadJob, LibraryItem, LibrarySnapshot } from '../shared/types'
+import type { AppSettings, DownloadJob, LibraryItem, LibrarySnapshot, LibraryTrack } from '../shared/types'
 import { siteFromUrl } from '../shared/urls'
 
 const LIBRARY_VERSION = 1
+
+/** Extensions the embedded player (and the OS) can actually open as media. */
+const MEDIA_EXTS = new Set([
+  'mp4', 'm4v', 'webm', 'mkv', 'mov', 'avi', 'ts', 'ogv',
+  'mp3', 'm4a', 'aac', 'opus', 'ogg', 'oga', 'flac', 'wav'
+])
+
+/** True when the file name has a playable media extension. */
+function isMediaFile(file: string | null | undefined): boolean {
+  if (!file) return false
+  const ext = extname(file).replace(/^\./, '').toLowerCase()
+  return MEDIA_EXTS.has(ext)
+}
 
 function libraryFile(): string {
   return join(app.getPath('userData'), 'library.json')
@@ -34,17 +47,21 @@ function isInside(parent: string, child: string): boolean {
 /** Maps a completed download job onto a library entry (new + migrated items). */
 function itemFromJob(job: DownloadJob): LibraryItem | null {
   if (job.status !== 'completed') return null
+  const recorded = job.filePaths && job.filePaths.length > 0 ? job.filePaths : job.filePath ? [job.filePath] : []
+  const files = [...new Set(recorded)]
+  // Prefer the first playable media file: a job can also record subtitles or
+  // thumbnails (subtitle-only presets, fallback scans, --write-subs).
+  const primary = files.find(isMediaFile) ?? job.filePath ?? files[0] ?? null
   let sizeBytes: number | null = null
   let ext: string | null = null
-  if (job.filePath) {
-    ext = extname(job.filePath).replace(/^\./, '').toLowerCase() || null
+  if (primary) {
+    ext = extname(primary).replace(/^\./, '').toLowerCase() || null
     try {
-      sizeBytes = statSync(job.filePath).size
+      sizeBytes = statSync(primary).size
     } catch {
       sizeBytes = null
     }
   }
-  const files = (job.filePaths && job.filePaths.length > 0 ? job.filePaths : job.filePath ? [job.filePath] : [])
   let totalSize = sizeBytes
   if (files.length > 1) {
     let sum = 0
@@ -68,7 +85,7 @@ function itemFromJob(job: DownloadJob): LibraryItem | null {
     sizeBytes: totalSize,
     formatLabel: job.formatLabel,
     ext,
-    filePath: job.filePath,
+    filePath: primary,
     filePaths: files.length > 0 ? files : undefined,
     presetId: job.presetId,
     formatId: job.formatId,
@@ -150,11 +167,26 @@ export class LibraryService {
     return null
   }
 
-  /** All files for an entry, in order. */
+  /**
+   * All recorded files for an entry, in order and including files that no
+   * longer exist. Media URLs index into this list, so it must not filter —
+   * otherwise deleting one episode shifts every later index.
+   */
   filesOf(id: string): string[] {
     const item = this.items.find((it) => it.id === id)
-    const list = item?.filePaths && item.filePaths.length > 0 ? item.filePaths : item?.filePath ? [item.filePath] : []
-    return list.filter((p) => p && existsSync(p))
+    return item?.filePaths && item.filePaths.length > 0 ? item.filePaths : item?.filePath ? [item.filePath] : []
+  }
+
+  /** Playable tracks of an entry, in file order, for the player's track list. */
+  tracksOf(id: string): LibraryTrack[] {
+    const item = this.items.find((it) => it.id === id)
+    if (!item) return []
+    const list = item.filePaths && item.filePaths.length > 0 ? item.filePaths : item.filePath ? [item.filePath] : []
+    return list.map((file, index) => {
+      const base = basename(file)
+      const name = basename(file, extname(file)).replace(/\s*\[[A-Za-z0-9_-]{6,24}\]$/, '') || base
+      return { index, name, exists: !!file && existsSync(file) }
+    })
   }
 
   /** Adds or updates an entry for a completed job. */
@@ -165,8 +197,26 @@ export class LibraryService {
     const idx = this.items.findIndex(
       (it) => it.id === item.id || (!!path && it.filePath?.toLowerCase() === path) || (!!path && it.filePaths?.some((f) => f.toLowerCase() === path))
     )
-    if (idx === -1) this.items.push(item)
-    else this.items[idx] = { ...item, id: this.items[idx].id, addedAt: this.items[idx].addedAt }
+    if (idx === -1) {
+      this.items.push(item)
+    } else {
+      // Merge file lists so re-downloading a subset of a playlist never drops
+      // the tracks that are still indexed from an earlier download.
+      const prev = this.items[idx]
+      const merged = [
+        ...new Set([
+          ...(prev.filePaths ?? (prev.filePath ? [prev.filePath] : [])),
+          ...(item.filePaths ?? (item.filePath ? [item.filePath] : []))
+        ])
+      ]
+      this.items[idx] = {
+        ...item,
+        id: prev.id,
+        addedAt: prev.addedAt,
+        filePath: prev.filePath ?? item.filePath,
+        filePaths: merged.length > 0 ? merged : undefined
+      }
+    }
     await this.persist()
   }
 
@@ -192,19 +242,22 @@ export class LibraryService {
       await this.remove([id])
       return
     }
-    let allAllowed = true
-    for (const f of files) if (!f || !isInside(this.getSettings().downloadsDir, f)) { allAllowed = false; break }
-    if (!allAllowed) return
-    let blocked = false
+    // Delete what we are allowed to delete. Files outside the downloads dir
+    // (downloads folder changed, user moved a track) are left alone and keep
+    // the entry in the library instead of failing the whole operation.
+    let remaining = 0
     for (const f of files) {
+      if (!f || !isInside(this.getSettings().downloadsDir, f)) {
+        remaining++
+        continue
+      }
       try {
         rmSync(f, { force: true })
       } catch {
-        if (existsSync(f)) { blocked = true; break }
+        if (existsSync(f)) remaining++
       }
     }
-    if (blocked) return
-    await this.remove([id])
+    if (remaining === 0) await this.remove([id])
   }
 
   private async persist(): Promise<void> {

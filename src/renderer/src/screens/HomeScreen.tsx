@@ -110,7 +110,13 @@ export function HomeScreen({
       presetId = quality.slice('preset:'.length)
     }
     try {
-      const allSelected = metadata.entries ? selected.size === metadata.entries.length : true
+      // Only omit --playlist-items when every entry of the real playlist is
+      // selected. The UI list is capped, so "all selected" there can still be
+      // a subset of a longer playlist.
+      const entries = metadata.entries
+      const allSelected = entries
+        ? selected.size === entries.length && entries.length >= (metadata.entryCount ?? entries.length)
+        : true
       const playlistItems =
         metadata.playlist && metadata.entries && !allSelected ? buildPlaylistItems(selected) : undefined
       const res = await window.api.startDownload({
@@ -140,6 +146,7 @@ export function HomeScreen({
   }
 
   const chosenPreset = QUALITY_PRESETS.find((p) => p.id === quality.slice('preset:'.length))
+  const totalEntries = metadata?.entryCount ?? metadata?.entries?.length ?? 0
 
   return (
     <div className="space-y-5">
@@ -244,7 +251,7 @@ export function HomeScreen({
                     {starting
                       ? t('home.starting')
                       : metadata.playlist && metadata.entries
-                        ? t('home.downloadCount', { selected: selected.size, total: metadata.entries.length })
+                        ? t('home.downloadCount', { selected: selected.size, total: totalEntries })
                         : t('home.download')}
                     <ArrowRight className="h-4 w-4" />
                   </Button>
@@ -262,7 +269,7 @@ export function HomeScreen({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sc64-muted">
                   <ListChecks className="h-3.5 w-3.5" />{' '}
-                  {t('home.selectedCount', { selected: selected.size, total: metadata.entries.length })}
+                  {t('home.selectedCount', { selected: selected.size, total: totalEntries })}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button variant="outline" size="sm" onClick={selectAll}>

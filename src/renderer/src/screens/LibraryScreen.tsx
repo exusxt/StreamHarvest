@@ -11,6 +11,8 @@ import {
   ArrowUp,
   CalendarClock,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   ExternalLink,
   Film,
@@ -27,7 +29,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import type { DownloadJob, LibraryItem, LibrarySnapshot, ScheduleState } from '../../../shared/types'
+import type { DownloadJob, LibraryItem, LibrarySnapshot, LibraryTrack, ScheduleState } from '../../../shared/types'
 import { mediaUrlFor } from '../../../shared/media'
 import { extractUrls } from '../../../shared/urls'
 import { useLocale, useT, type TFunc } from '../i18n'
@@ -128,6 +130,8 @@ export function LibraryScreen({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [playing, setPlaying] = useState<LibraryItem | null>(null)
+  const [tracks, setTracks] = useState<LibraryTrack[]>([])
+  const [trackIndex, setTrackIndex] = useState(0)
   const [playFailed, setPlayFailed] = useState(false)
 
   useEffect(() => {
@@ -142,6 +146,32 @@ export function LibraryScreen({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [playing])
+
+  // Playlist entries hold several files; load their tracks when the player
+  // opens and start on the first file that still exists.
+  useEffect(() => {
+    if (!playing) {
+      setTracks([])
+      setTrackIndex(0)
+      return
+    }
+    let alive = true
+    void window.api
+      .getLibraryTracks(playing.id)
+      .then((list) => {
+        if (!alive) return
+        setTracks(list)
+        const first = list.find((track) => track.exists)
+        setTrackIndex(first ? first.index : 0)
+        setPlayFailed(false)
+      })
+      .catch(() => {
+        if (alive) setTracks([])
+      })
+    return () => {
+      alive = false
+    }
   }, [playing])
 
   const items = library?.items ?? []
@@ -212,10 +242,22 @@ export function LibraryScreen({
 
   const openPlayer = (item: LibraryItem): void => {
     if (missing.has(item.id)) return
+    setPlayFailed(false)
     setPlaying(item)
   }
 
   const closePlayer = (): void => setPlaying(null)
+
+  /** Every playable track of the open entry, including missing ones. */
+  const playableTracks = tracks.filter((track) => track.exists)
+  const trackPos = playableTracks.findIndex((track) => track.index === trackIndex)
+
+  const goTrack = (direction: -1 | 1): void => {
+    const next = playableTracks[trackPos + direction]
+    if (!next) return
+    setPlayFailed(false)
+    setTrackIndex(next.index)
+  }
 
   const addFromText = async (): Promise<void> => {
     const urls = extractUrls(bulkText)
@@ -611,6 +653,44 @@ export function LibraryScreen({
                 <p className="truncate text-sm font-semibold text-sc64-text" title={playing.title}>{playing.title}</p>
                 <p className="truncate text-[11px] text-sc64-muted">{itemMeta(playing)}</p>
               </div>
+              {tracks.length > 1 ? (
+                <div className="flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => goTrack(-1)}
+                    disabled={trackPos <= 0}
+                    title={t('library.player.previous')}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <Select
+                    value={String(trackIndex)}
+                    onChange={(e) => {
+                      setPlayFailed(false)
+                      setTrackIndex(Number(e.target.value))
+                    }}
+                    className="max-w-[15rem]"
+                    aria-label={t('library.player.tracks')}
+                  >
+                    {tracks.map((track) => (
+                      <option key={track.index} value={track.index} disabled={!track.exists}>
+                        {track.name}
+                        {track.exists ? '' : ` (${t('library.player.missingTrack')})`}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => goTrack(1)}
+                    disabled={trackPos < 0 || trackPos >= playableTracks.length - 1}
+                    title={t('library.player.next')}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : null}
               <Button variant="outline" size="sm" onClick={() => void window.api.openLibraryItem(playing.id)}>
                 <ExternalLink className="h-3.5 w-3.5" /> {t('library.player.openExternal')}
               </Button>
@@ -623,14 +703,15 @@ export function LibraryScreen({
             </div>
             <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
               <video
-                key={playing.id}
-                src={mediaUrlFor(playing.id, 0)}
+                key={`${playing.id}:${trackIndex}`}
+                src={mediaUrlFor(playing.id, trackIndex)}
                 poster={playing.thumbnail ?? undefined}
                 controls
                 autoPlay
                 playsInline
                 preload="auto"
                 className="h-full w-full bg-black object-contain"
+                onEnded={() => goTrack(1)}
                 onError={() => setPlayFailed(true)}
               />
             </div>

@@ -15,6 +15,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { networkInterfaces } from 'node:os'
 import type { AppSettings, DownloadJob, LibrarySnapshot, WebStatus } from '../shared/types'
 import { QUALITY_PRESETS } from '../shared/types'
+import { isExplicitPlaylistUrl } from '../shared/urls'
 import type { DownloadManager } from './downloads'
 import type { LibraryService } from './library'
 
@@ -105,7 +106,8 @@ export class WebServer {
       // Address or port changed → rebind; token changes need no restart.
       const addr = this.server.address()
       const runningPort = typeof addr === 'object' && addr ? addr.port : 0
-      if (runningPort === s.webPort) return
+      const runningHost = typeof addr === 'object' && addr ? addr.address : ''
+      if (runningPort === s.webPort && runningHost === this.host()) return
       void this.stop().then(() => void this.start())
       return
     }
@@ -394,6 +396,7 @@ export class WebServer {
       formatLabel: it.formatLabel,
       ext: it.ext,
       playlist: it.playlist,
+      tracks: this.getLibrary()?.tracksOf(it.id) ?? [],
       addedAt: it.addedAt,
       completedAt: it.completedAt,
       missing: snapshot.missingIds.includes(it.id)
@@ -450,7 +453,7 @@ export class WebServer {
       presetId,
       title: typeof payload.title === 'string' ? payload.title : undefined,
       thumbnail: typeof payload.thumbnail === 'string' ? payload.thumbnail : undefined,
-      playlist: true
+      playlist: isExplicitPlaylistUrl(url)
     })
     if (!result.ok) {
       this.sendJson(res, 400, { error: result.error ?? 'could not start download' })
@@ -502,10 +505,10 @@ export class WebServer {
     const rest = path.slice('/api/media/'.length)
     const slash = rest.indexOf('/')
     const id = decodeURIComponent(slash === -1 ? rest : rest.slice(0, slash))
-    const index = slash === -1 ? 0 : Number(decodeURIComponent(rest.slice(slash + 1))) || 0
+    const rawIndex = slash === -1 ? '0' : decodeURIComponent(rest.slice(slash + 1))
     const library = this.getLibrary()
     const files = library?.filesOf(id) ?? []
-    const file = files[index]
+    const file = /^\d+$/.test(rawIndex) ? files[Number(rawIndex)] : undefined
     if (!file || !existsSync(file)) {
       this.sendJson(res, 404, { error: 'not found' })
       return
@@ -798,7 +801,7 @@ const WEB_UI_HTML = String.raw`<!doctype html>
       api('/api/download', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url: url, presetId: presetId }) })
         .then(function () { toast('Added to queue'); document.getElementById('url').value=''; state.tab='downloads'; renderBody(); });
     }); }
-    document.querySelectorAll('[data-play]').forEach(function (b) { b.addEventListener('click', function () { var id=b.getAttribute('data-play'); var it=(state.library.items||[]).find(function(x){return x.id===id;}); openPlayer(id, it ? it.title : ''); }); });
+    document.querySelectorAll('[data-play]').forEach(function (b) { b.addEventListener('click', function () { openPlayer(b.getAttribute('data-play')); }); });
     document.querySelectorAll('[data-redl]').forEach(function (b) { b.addEventListener('click', function () {
       api('/api/download', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url: b.getAttribute('data-url') }) }).then(function(){ toast('Re-queued'); state.tab='downloads'; renderBody(); });
     }); });
@@ -806,11 +809,45 @@ const WEB_UI_HTML = String.raw`<!doctype html>
     document.querySelectorAll('[data-act]').forEach(function (b) { b.addEventListener('click', function () { api('/api/action/' + b.getAttribute('data-act'), { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ id: b.getAttribute('data-id') }) }); }); });
   }
 
-  function openPlayer(id, title) {
+  function openPlayer(id) {
+    var it = (state.library.items || []).find(function (x) { return x.id === id; });
+    var tracks = (it && it.tracks) || [];
+    var startAt = 0;
+    for (var i = 0; i < tracks.length; i++) { if (tracks[i].exists) { startAt = tracks[i].index; break; } }
+    var mediaBase = '/api/media/' + encodeURIComponent(id);
+    var picker = tracks.length > 1
+      ? '<select id="track" aria-label="Track" style="max-width:45%">' + tracks.map(function (t) {
+          return '<option value="' + t.index + '"' + (t.exists ? '' : ' disabled') + '>' + esc(t.name) + '</option>';
+        }).join('') + '</select>'
+      : '';
     var dlg = document.createElement('dialog'); dlg.id = 'player';
-    dlg.innerHTML = '<div class="dlgbar"><span class="t">' + esc(title) + '</span><button id="close">Close</button></div>' +
-      '<video controls autoplay playsinline src="/api/media/' + encodeURIComponent(id) + '?token=' + encodeURIComponent(state.token) + '"></video>';
+    dlg.innerHTML = '<div class="dlgbar"><span class="t">' + esc(it ? it.title : '') + '</span>' + picker +
+      '<a class="btn" id="save" href="' + mediaBase + '/' + startAt + '?token=' + encodeURIComponent(state.token) + '" download>Save</a>' +
+      '<button id="close">Close</button></div>' +
+      '<video controls autoplay playsinline src="' + mediaBase + '/' + startAt + '?token=' + encodeURIComponent(state.token) + '"></video>';
     document.body.appendChild(dlg);
+    var video = dlg.querySelector('video');
+    var pickerEl = dlg.querySelector('#track');
+    var save = dlg.querySelector('#save');
+    var current = startAt;
+    function load(index) {
+      current = index;
+      video.src = mediaBase + '/' + index + '?token=' + encodeURIComponent(state.token);
+      save.href = video.src;
+      if (pickerEl) pickerEl.value = String(index);
+      video.play().catch(function () {});
+    }
+    if (pickerEl) {
+      pickerEl.value = String(startAt);
+      pickerEl.addEventListener('change', function () { load(Number(pickerEl.value)); });
+    }
+    video.addEventListener('ended', function () {
+      var next = -1;
+      for (var i = 0; i < tracks.length; i++) {
+        if (tracks[i].exists && tracks[i].index > current) { next = tracks[i].index; break; }
+      }
+      if (next >= 0) load(next);
+    });
     dlg.querySelector('#close').addEventListener('click', function () { dlg.close(); });
     dlg.addEventListener('close', function () { dlg.remove(); });
     dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });

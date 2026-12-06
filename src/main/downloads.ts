@@ -1,16 +1,16 @@
-﻿// Download manager: owns every download job, spawns yt-dlp subprocesses,
+// Download manager: owns every download job, spawns yt-dlp subprocesses,
 // parses their progress output, enforces the concurrency limit and persists
 // finished jobs as history.
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, Notification } from 'electron'
 import type { AppSettings, DownloadJob, DownloadStatus, MediaFormat, OutputFormat, OutputLayout, PlaylistEntry, VideoMetadata } from '../shared/types'
 import { QUALITY_PRESETS } from '../shared/types'
 import { effectiveSpeedLimit, isWithinWindow } from '../shared/schedule'
-import { siteFromUrl } from '../shared/urls'
+import { isExplicitPlaylistUrl, siteFromUrl } from '../shared/urls'
 import { translate } from '../shared/i18n'
 import { ffmpegManagedPath, ffmpegStoreDir } from './ffmpeg'
 import { ytDlpPath } from './ytdlp'
@@ -131,6 +131,13 @@ function toBytes(value: number, unit: string): number {
   return Math.round(value * (multiplier[unit] ?? 1))
 }
 
+const MEDIA_EXT_RE = /\.(mp4|m4v|webm|mkv|mov|avi|ts|ogv|mp3|m4a|aac|opus|ogg|oga|flac|wav)$/i
+
+/** True when a path looks like a playable media file (not a sidecar). */
+function isMediaFile(file: string): boolean {
+  return MEDIA_EXT_RE.test(file)
+}
+
 function isTerminal(status: DownloadStatus): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled'
 }
@@ -145,10 +152,13 @@ export class DownloadManager {
   /** Jobs paused because the download window closed; auto-resumed when it opens. */
   private schedulePaused = new Set<string>()
   private scheduleTimer: NodeJS.Timeout | null = null
+  /** Resolves after the persisted queue has been restored. */
+  private ready: Promise<void>
+  private shuttingDown = false
 
   /** True while any job is queued/downloading (blocks engine self-update on Windows). */
   get busy(): boolean {
-    return this.activeCount > 0
+    return this.activeCount > 0 || this.children.size > 0
   }
   /** Ordered ids of queued jobs, oldest first — the visible download queue. */
   private order: string[] = []
@@ -157,11 +167,17 @@ export class DownloadManager {
     private getSettings: () => AppSettings,
     private onJobUpdate: (job: DownloadJob) => void
   ) {
-    void this.loadHistory()
+    this.ready = this.loadHistory()
     // Re-evaluate the schedule twice a minute: pauses running downloads when
     // the window closes and resumes queued ones when it opens.
     this.scheduleTimer = setInterval(() => this.wake(), 30 * 1000)
     this.scheduleTimer.unref()
+  }
+
+  /** Restores the persisted queue and starts anything that was still queued. */
+  async init(): Promise<void> {
+    await this.ready
+    if (!this.shuttingDown) this.pump()
   }
 
   /** Active jobs in queue order, then finished history newest first. */
@@ -193,7 +209,9 @@ export class DownloadManager {
     if (!bin) return []
     const created: DownloadJob[] = []
     for (const url of urls) {
-      const res = await this.start({ url, presetId, playlist: true })
+      // A watch URL with a `list=` parameter is still a single video; only
+      // queue the whole playlist when the URL clearly points at one.
+      const res = await this.start({ url, presetId, playlist: isExplicitPlaylistUrl(url) })
       if (res.job) created.push(res.job)
     }
     return created
@@ -291,6 +309,7 @@ export class DownloadManager {
     this.jobs.set(job.id, job)
     this.order.push(job.id)
     this.emit(job)
+    void this.persist()
     this.pump()
     return { ok: true, job }
   }
@@ -301,7 +320,8 @@ export class DownloadManager {
     job.status = 'paused'
     this.removeFromOrder(id)
     this.emit(job)
-    this.activeCount = Math.max(0, this.activeCount - 1)
+    void this.persist()
+    // The slot is released by the child's `close` event, exactly once.
     const child = this.children.get(id)
     if (child) {
       try {
@@ -331,8 +351,8 @@ export class DownloadManager {
     this.removeFromOrder(id)
     this.emit(job)
     void this.persist()
-    if (job.status === 'cancelled' && this.children.get(id)) {
-      this.activeCount = Math.max(0, this.activeCount - 1)
+    if (this.children.get(id)) {
+      // The slot is released by the child's `close` event, exactly once.
       const child = this.children.get(id)
       if (child) {
         try {
@@ -372,6 +392,7 @@ export class DownloadManager {
 
   /** Applies schedule gates and pumps the queue (timer + settings changes). */
   wake(): void {
+    if (this.shuttingDown) return
     this.applySchedule()
     this.pump()
   }
@@ -401,7 +422,7 @@ export class DownloadManager {
       this.schedulePaused.add(job.id)
       job.status = 'paused'
       this.emit(job)
-      this.activeCount = Math.max(0, this.activeCount - 1)
+      // The slot is released by the child's `close` event, exactly once.
       const child = this.children.get(job.id)
       if (child) {
         try {
@@ -416,6 +437,7 @@ export class DownloadManager {
 
   /** Starts queued jobs while slots are free, oldest in the queue first. */
   private pump(): void {
+    if (this.shuttingDown) return
     const s = this.getSettings()
     if (s.downloadWindowEnabled && !isWithinWindow(new Date(), s.downloadWindowStart, s.downloadWindowEnd)) return
     const limit = s.concurrentLimit
@@ -494,6 +516,7 @@ export class DownloadManager {
     job.eta = ''
     this.removeFromOrder(job.id)
     this.emit(job)
+    void this.persist()
 
     let child: ChildProcess
     try {
@@ -610,25 +633,19 @@ export class DownloadManager {
       const id = videoIdFromPaths(candidates) ?? videoIdFromUrl(job.url)
       if (id) {
         const dir = this.getSettings().downloadsDir
+        const found = walkFiles(dir, (name) => name.includes(`[${id}]`) && !name.endsWith('.part'))
+        // Prefer real media over sidecar files (.vtt, .info.json, thumbnails).
+        const media = found.filter(isMediaFile)
+        const list = media.length > 0 ? media : found
         let best: { name: string; mtime: number } | null = null
-        try {
-          const it = walkFiles(dir, ((n: unknown) => typeof n === 'string' && (n as string).indexOf('[' + id + ']') >= 0 && (n as string).indexOf('.part') === -1) as any) as unknown
-          if (typeof (it as any)[Symbol.iterator] === 'function') {
-            for (const name of it as Iterable<unknown>) {
-              const nm = name as string
-              if (typeof nm === 'string') {
-                if (picked.indexOf(nm) === -1) picked.push(nm)
-                let mtime = 0
-                try {
-                  mtime = statSync(nm).mtimeMs
-                } catch {
-                  continue
-                }
-                if (!best || mtime > best.mtime) best = { name: nm, mtime }
-              }
-            }
+        for (const name of list) {
+          if (picked.indexOf(name) === -1) picked.push(name)
+          try {
+            const mtime = statSync(name).mtimeMs
+            if (!best || mtime > best.mtime) best = { name, mtime }
+          } catch {
+            // vanished mid-scan
           }
-        } catch {
         }
         if (best && !job.filePath) job.filePath = best.name
       }
@@ -701,22 +718,75 @@ export class DownloadManager {
   private async loadHistory(): Promise<void> {
     try {
       const content = await readFile(historyFile(), 'utf-8')
-      const list = JSON.parse(content) as DownloadJob[]
+      const parsed = JSON.parse(content) as unknown
+      const list = Array.isArray(parsed) ? (parsed as DownloadJob[]) : []
       for (const job of list) {
-        if (!isTerminal(job.status)) this.jobs.set(job.id, job)
+        if (!job || typeof job.id !== 'string' || typeof job.url !== 'string') continue
+        if (isTerminal(job.status)) continue
+        // An interrupted download cannot know how much of the file is valid,
+        // so it comes back paused instead of pretending to still be running.
+        if (job.status !== 'queued' && job.status !== 'paused') {
+          job.status = 'paused'
+          job.progress = 0
+          job.speed = ''
+          job.eta = ''
+        }
+        this.jobs.set(job.id, job)
+        // Restore the exact yt-dlp options the job was queued with: without
+        // this a resumed playlist job would fall back to --no-playlist.
+        this.options.set(job.id, {
+          presetId: job.presetId || 'best',
+          formatId: job.formatId,
+          playlist: job.playlist === true,
+          playlistItems: job.playlistItems
+        })
+        if (job.status === 'queued' && !this.order.includes(job.id)) this.order.push(job.id)
       }
     } catch {
       // no resumable jobs yet
     }
   }
 
-  private async persist(): Promise<void> {
+  /** Stops every child process and leaves interrupted jobs paused for next launch. */
+  dispose(): void {
+    this.shuttingDown = true
+    for (const job of this.jobs.values()) {
+      if (job.status === 'downloading' || job.status === 'fetching') {
+        job.status = 'paused'
+        job.speed = ''
+        job.eta = ''
+      }
+    }
+    for (const child of this.children.values()) {
+      try {
+        child.kill()
+      } catch {
+        // already gone
+      }
+    }
+    this.children.clear()
+    this.persistSync()
+  }
+
+  private openJobs(): DownloadJob[] {
     // Completed entries live in the media library (library.json); the queue
     // file only keeps jobs that can still be resumed after a restart.
-    const open = [...this.jobs.values()].filter((j) => !isTerminal(j.status)).slice(0, HISTORY_LIMIT)
+    return [...this.jobs.values()].filter((j) => !isTerminal(j.status)).slice(0, HISTORY_LIMIT)
+  }
+
+  private async persist(): Promise<void> {
     try {
       await mkdir(app.getPath('userData'), { recursive: true })
-      await writeFile(historyFile(), JSON.stringify(open, null, 2), 'utf-8')
+      await writeFile(historyFile(), JSON.stringify(this.openJobs(), null, 2), 'utf-8')
+    } catch {
+      // best-effort
+    }
+  }
+
+  private persistSync(): void {
+    try {
+      mkdirSync(app.getPath('userData'), { recursive: true })
+      writeFileSync(historyFile(), JSON.stringify(this.openJobs(), null, 2), 'utf-8')
     } catch {
       // best-effort
     }

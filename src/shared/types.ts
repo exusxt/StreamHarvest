@@ -212,6 +212,16 @@ export interface LibraryItem {
   completedAt: string | null
 }
 
+/** One playable file of a library entry (playlist downloads have several). */
+export interface LibraryTrack {
+  /** Position in the entry's recorded file list; also the media URL index. */
+  index: number
+  /** Display name derived from the file name. */
+  name: string
+  /** False when the file was moved or deleted from disk. */
+  exists: boolean
+}
+
 /** Library data + derived storage stats sent to the UI. */
 export interface LibrarySnapshot {
   items: LibraryItem[]

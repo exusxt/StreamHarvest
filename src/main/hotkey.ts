@@ -5,6 +5,7 @@
 import { clipboard, globalShortcut, type BrowserWindow } from 'electron'
 import type { AppSettings } from '../shared/types'
 import { HOTKEY_ACCELERATOR } from '../shared/hotkey'
+import { extractUrls } from '../shared/urls'
 
 export { hotkeyLabel } from '../shared/hotkey'
 
@@ -48,7 +49,8 @@ export class HotkeyController {
     }
     let url = ''
     try {
-      url = clipboard.readText()
+      // The clipboard may hold prose around the link; hand over just the URL.
+      url = extractUrls(clipboard.readText())[0] ?? ''
     } catch {
       // clipboard unavailable — still show the window
     }

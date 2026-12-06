@@ -26,13 +26,19 @@ export function registerMediaProtocol(getLibrary: () => LibraryService | null): 
       const url = new URL(request.url)
       const parts = url.pathname.replace(/^\/+/, '').split('/')
       id = decodeURIComponent(parts[0] ?? '')
-      if (parts[1]) index = Number(parts[1]) || 0
+      if (parts.length > 1) {
+        if (!/^\d+$/.test(parts[1] ?? '')) {
+          callback({ statusCode: 400 })
+          return
+        }
+        index = Number(parts[1])
+      }
     } catch {
       callback({ statusCode: 400 })
       return
     }
     const files = getLibrary()?.filesOf ? getLibrary()!.filesOf(id) : []
-    const path = files[index] ?? getLibrary()?.fileOf(id)
+    const path = files[index]
     if (!path) {
       callback({ statusCode: 404 })
       return

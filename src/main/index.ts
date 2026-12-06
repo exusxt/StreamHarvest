@@ -181,6 +181,7 @@ function registerIpc(): void {
 
   // Media library (0.9.0).
   ipcMain.handle('library:get', () => librarySnapshot())
+  ipcMain.handle('library:tracks', (_e, id: string) => library?.tracksOf(String(id)) ?? [])
   ipcMain.handle('library:remove', async (_e, ids: string[] | string) => {
     const list = Array.isArray(ids) ? ids.map(String) : [String(ids)]
     await library?.remove(list)
@@ -642,7 +643,7 @@ app.whenReady().then(async () => {
       void library?.addFromJob(job).then(() => broadcastLibrary())
     }
   })
-  manager.wake()
+  await manager.init()
   webServer = new WebServer(getSettings, () => manager, () => library)
   webServer.apply()
   clipboardMonitor = new ClipboardMonitor(getSettings, (url) => {
@@ -707,6 +708,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   quitting = true
+  manager?.dispose()
   hotkeyController?.unregister()
   trayController?.destroy()
   void webServer?.dispose()

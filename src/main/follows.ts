@@ -229,13 +229,20 @@ export async function checkFollow(id: string): Promise<FollowResult> {
   const fresh = listing.videos.filter((v) => !f.seenIds.includes(v.id)).slice(0, NEW_LIMIT)
   f.lastCheckedAt = new Date().toISOString()
   if (fresh.length) {
-    f.seenIds = [...fresh.map((v) => v.id), ...f.seenIds].slice(0, SEEN_LIMIT)
-    if (!f.autoDownload) f.newCount += fresh.length
-    await persist()
-    if (onNewVideos) await onNewVideos(f, fresh)
-  } else {
-    await persist()
+    // Mark videos seen only after the handler accepted them; a failed queue
+    // attempt must not silently drop them from future checks.
+    let handled = true
+    try {
+      if (onNewVideos) await onNewVideos(f, fresh)
+    } catch {
+      handled = false
+    }
+    if (handled) {
+      f.seenIds = [...fresh.map((v) => v.id), ...f.seenIds].slice(0, SEEN_LIMIT)
+      if (!f.autoDownload) f.newCount += fresh.length
+    }
   }
+  await persist()
   return { ok: true, follow: f, error: null, newVideos: fresh }
 }
 

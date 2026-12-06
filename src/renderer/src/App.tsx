@@ -8,7 +8,7 @@ import { AlertTriangle, Check, Download, ListChecks, RefreshCw, Shuffle, X } fro
 import type { AppSettings, AppStatus, BinaryProgress, DownloadJob, LibrarySnapshot, UpdateState, VideoMetadata } from '../../shared/types'
 import { QUALITY_PRESETS } from '../../shared/types'
 import { buildPlaylistItems } from '../../shared/playlist'
-import { extractUrls } from '../../shared/urls'
+import { extractUrls, isExplicitPlaylistUrl } from '../../shared/urls'
 import { applyTheme, formatDuration, isGalleryTheme, THEMES, type ThemeId } from './lib'
 import { BACKGROUNDS } from './backgrounds'
 import { TitleBar } from './components/TitleBar'
@@ -377,7 +377,7 @@ export default function App(): React.JSX.Element {
         thumbnail: meta?.thumbnail ?? null,
         site: meta?.extractor ?? null,
         duration: meta?.duration ?? null,
-        playlist: meta ? meta.playlist : true,
+        playlist: meta ? meta.playlist : isExplicitPlaylistUrl(item.url),
         playlistItems
       })
       if (!res.ok) {
@@ -488,7 +488,7 @@ export default function App(): React.JSX.Element {
           />
         )
     }
-  }, [screen, jobs, library, status, theme, installing, installProgress, ffmpegBusy, ffmpegProgress, ffmpegError])
+  }, [screen, jobs, library, status, theme, installing, installProgress, ffmpegBusy, ffmpegProgress, ffmpegError, hotUrl])
 
   return (
     <I18nProvider value={appSettings?.language ?? 'en'}>

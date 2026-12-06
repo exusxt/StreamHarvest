@@ -20,6 +20,29 @@ export function extractUrls(text: string): string[] {
   return out
 }
 
+/**
+ * True when a URL clearly points at a playlist/channel rather than a single
+ * video. Used to avoid pulling a whole playlist when a watch URL merely
+ * carries a `list=` parameter (e.g. bulk import, clipboard, web UI).
+ */
+export function isExplicitPlaylistUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    const host = u.hostname.toLowerCase().replace(/^www\./, '')
+    const path = u.pathname.toLowerCase()
+    if (host.endsWith('youtube.com') || host === 'youtu.be') {
+      // A watch link with `list=` is a single video inside a playlist.
+      if (u.searchParams.has('list') && !u.searchParams.has('v')) return true
+      if (path.startsWith('/@')) return true
+      return /^\/(channel|user|c|playlist|videos|streams)\//.test(path)
+    }
+    if (host.endsWith('soundcloud.com')) return /\/sets\//.test(path)
+    return u.searchParams.has('list') && !u.searchParams.has('v')
+  } catch {
+    return false
+  }
+}
+
 /** Friendly site label from a URL's hostname ("www." removed), or null. */
 export function siteFromUrl(url: string): string | null {
   try {
