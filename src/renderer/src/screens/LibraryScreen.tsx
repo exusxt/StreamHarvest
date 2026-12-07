@@ -27,6 +27,7 @@ import {
   RotateCw,
   Search,
   Trash2,
+  Volume2,
   X
 } from 'lucide-react'
 import type { DownloadJob, LibraryItem, LibrarySnapshot, LibraryTrack, ScheduleState } from '../../../shared/types'
@@ -96,8 +97,13 @@ function withinRange(item: LibraryItem, range: DateRange): boolean {
   return ts >= now.getTime() - days * 24 * 60 * 60 * 1000
 }
 
-function itemMeta(item: LibraryItem): string {
-  return [item.site, item.ext ? item.ext.toUpperCase() : null, item.sizeBytes ? formatBytes(item.sizeBytes) : null]
+function itemMeta(item: LibraryItem, playlistLabel?: string): string {
+  return [
+    item.site,
+    item.ext ? item.ext.toUpperCase() : null,
+    item.sizeBytes ? formatBytes(item.sizeBytes) : null,
+    item.playlist ? playlistLabel ?? null : null
+  ]
     .filter((part): part is string => !!part)
     .join(' · ')
 }
@@ -390,7 +396,9 @@ export function LibraryScreen({
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-sc64-text" title={item.title}>{item.title}</p>
-          <p className="truncate text-[11px] text-sc64-muted">{itemMeta(item)}</p>
+          <p className="truncate text-[11px] text-sc64-muted">
+            {itemMeta(item, t('library.playlist'))}
+          </p>
           <p className="text-[11px] text-sc64-muted">
             {new Date(item.completedAt ?? item.addedAt).toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' })}
           </p>
@@ -664,22 +672,6 @@ export function LibraryScreen({
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <Select
-                    value={String(trackIndex)}
-                    onChange={(e) => {
-                      setPlayFailed(false)
-                      setTrackIndex(Number(e.target.value))
-                    }}
-                    className="max-w-[15rem]"
-                    aria-label={t('library.player.tracks')}
-                  >
-                    {tracks.map((track) => (
-                      <option key={track.index} value={track.index} disabled={!track.exists}>
-                        {track.name}
-                        {track.exists ? '' : ` (${t('library.player.missingTrack')})`}
-                      </option>
-                    ))}
-                  </Select>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -701,19 +693,64 @@ export function LibraryScreen({
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
-              <video
-                key={`${playing.id}:${trackIndex}`}
-                src={mediaUrlFor(playing.id, trackIndex)}
-                poster={playing.thumbnail ?? undefined}
-                controls
-                autoPlay
-                playsInline
-                preload="auto"
-                className="h-full w-full bg-black object-contain"
-                onEnded={() => goTrack(1)}
-                onError={() => setPlayFailed(true)}
-              />
+            <div className={cn('flex min-h-0 flex-1', tracks.length > 1 && 'flex-col md:flex-row')}>
+              <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
+                <video
+                  key={`${playing.id}:${trackIndex}`}
+                  src={mediaUrlFor(playing.id, trackIndex)}
+                  poster={playing.thumbnail ?? undefined}
+                  controls
+                  autoPlay
+                  playsInline
+                  preload="auto"
+                  className="h-full w-full bg-black object-contain"
+                  onEnded={() => goTrack(1)}
+                  onError={() => setPlayFailed(true)}
+                />
+              </div>
+              {tracks.length > 1 ? (
+                <aside className="flex max-h-[35%] w-full shrink-0 flex-col border-t border-sc64-border bg-sc64-panel md:max-h-none md:w-80 md:border-l md:border-t-0">
+                  <div className="flex items-center justify-between border-b border-sc64-border px-3 py-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-sc64-muted">
+                      {t('library.player.tracks')}
+                    </span>
+                    <span className="font-mono text-[10px] text-sc64-muted">
+                      {playableTracks.length}/{tracks.length}
+                    </span>
+                  </div>
+                  <ol className="min-h-0 flex-1 overflow-y-auto p-1.5">
+                    {tracks.map((track) => {
+                      const active = track.index === trackIndex
+                      return (
+                        <li key={track.index}>
+                          <button
+                            type="button"
+                            disabled={!track.exists}
+                            onClick={() => {
+                              setPlayFailed(false)
+                              setTrackIndex(track.index)
+                            }}
+                            className={cn(
+                              'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors',
+                              active
+                                ? 'bg-sc64-accent/15 font-medium text-sc64-accent'
+                                : 'text-sc64-muted hover:bg-sc64-panel2 hover:text-sc64-text',
+                              !track.exists && 'cursor-not-allowed opacity-40'
+                            )}
+                          >
+                            <span className="w-6 shrink-0 text-right font-mono text-[10px]">{track.index + 1}</span>
+                            <span className="min-w-0 flex-1 truncate" title={track.name}>
+                              {track.name}
+                              {track.exists ? '' : ` (${t('library.player.missingTrack')})`}
+                            </span>
+                            {active ? <Volume2 className="h-3.5 w-3.5 shrink-0" /> : null}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </aside>
+              ) : null}
             </div>
             {playFailed ? (
               <div className="border-t border-sc64-border px-4 py-3 text-center text-xs text-sc64-muted">

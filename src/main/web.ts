@@ -816,9 +816,11 @@ const WEB_UI_HTML = String.raw`<!doctype html>
     for (var i = 0; i < tracks.length; i++) { if (tracks[i].exists) { startAt = tracks[i].index; break; } }
     var mediaBase = '/api/media/' + encodeURIComponent(id);
     var picker = tracks.length > 1
-      ? '<select id="track" aria-label="Track" style="max-width:45%">' + tracks.map(function (t) {
+      ? '<button id="prev" aria-label="Previous track">&#8249;</button>' +
+        '<select id="track" aria-label="Track" style="max-width:45%">' + tracks.map(function (t) {
           return '<option value="' + t.index + '"' + (t.exists ? '' : ' disabled') + '>' + esc(t.name) + '</option>';
-        }).join('') + '</select>'
+        }).join('') + '</select>' +
+        '<button id="next" aria-label="Next track">&#8250;</button>'
       : '';
     var dlg = document.createElement('dialog'); dlg.id = 'player';
     dlg.innerHTML = '<div class="dlgbar"><span class="t">' + esc(it ? it.title : '') + '</span>' + picker +
@@ -840,6 +842,14 @@ const WEB_UI_HTML = String.raw`<!doctype html>
     if (pickerEl) {
       pickerEl.value = String(startAt);
       pickerEl.addEventListener('change', function () { load(Number(pickerEl.value)); });
+      var step = function (dir) {
+        var at = tracks.findIndex(function (t) { return t.index === current; });
+        for (var i = at + dir; i >= 0 && i < tracks.length; i += dir) {
+          if (tracks[i].exists) { load(tracks[i].index); return; }
+        }
+      };
+      dlg.querySelector('#prev').addEventListener('click', function () { step(-1); });
+      dlg.querySelector('#next').addEventListener('click', function () { step(1); });
     }
     video.addEventListener('ended', function () {
       var next = -1;
